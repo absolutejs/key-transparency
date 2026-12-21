@@ -12,6 +12,7 @@ import type {
   KeyTransparencyVerifiedView,
   KeyTransparencyViewStore,
 } from "./types";
+import { markKTMonitor, recordKTOutcome, watchKTCalls } from "./healthLog";
 
 const DEFAULT_MAX_EVIDENCE_AGE_MS = 5 * 60_000;
 const DEFAULT_CLOCK_SKEW_MS = 60_000;
@@ -198,13 +199,18 @@ export const createKeyTransparencyClient = (options: {
     );
   }
 
-  const load = async (logId: string) => options.store.load(logId);
+  // The provider and the view store are recorded for
+  // @absolutejs/key-transparency/health.
+  const provider = watchKTCalls("provider", options.provider);
+  const store = watchKTCalls("store", options.store);
+
+  const load = async (logId: string) => store.load(logId);
   const persist = async (
     result: { readonly view: KeyTransparencyVerifiedView },
     prior: KeyTransparencyStoredView | undefined,
   ) => {
     assertView(result.view, prior?.view, manifest.logId);
-    const saved = await options.store.save({
+    const saved = await store.save({
       expectedRevision: prior?.revision,
       state: {
         revision: (prior?.revision ?? -1) + 1,
@@ -236,7 +242,7 @@ export const createKeyTransparencyClient = (options: {
     const subjectDigests = await Promise.all(
       labels.map(keyTransparencyLabelDigest),
     );
-    const result = await options.provider.monitor({
+    const result = await provider.monitor({
       labels,
       mode,
       priorView: prior?.view,
@@ -264,13 +270,25 @@ export const createKeyTransparencyClient = (options: {
     return result;
   };
 
-  return {
-    monitorContacts: ({ labels }) => monitor("contact", labels),
-    monitorOwner: ({ labels }) => monitor("owner", labels),
+  // How each verified operation went, and when monitoring last verified.
+  const monitored = async (
+    mode: "contact" | "owner",
+    labels: readonly KeyTransparencyLabel[],
+  ) => {
+    const result = await recordKTOutcome("verify", `monitor-${mode}`, () =>
+      monitor(mode, labels),
+    );
+    markKTMonitor(mode, now());
+    return result;
+  };
+
+  const client: KeyTransparencyClient = {
+    monitorContacts: ({ labels }) => monitored("contact", labels),
+    monitorOwner: ({ labels }) => monitored("owner", labels),
     search: async ({ label }): Promise<KeyTransparencySearchResult> => {
       const prior = await priorFor();
       const subjectDigest = await keyTransparencyLabelDigest(label);
-      const result = await options.provider.search({
+      const result = await provider.search({
         label,
         priorView: prior?.view,
       });
@@ -310,7 +328,7 @@ export const createKeyTransparencyClient = (options: {
       const prior = await priorFor();
       const subjectDigest = await keyTransparencyLabelDigest(label);
       const expectedValueDigest = await keyTransparencyValueDigest(value);
-      const result = await options.provider.update({
+      const result = await provider.update({
         authorization,
         label,
         priorView: prior?.view,
@@ -341,5 +359,12 @@ export const createKeyTransparencyClient = (options: {
       await persist(result, prior);
       return result;
     },
+  };
+  return {
+    ...client,
+    search: (input) =>
+      recordKTOutcome("verify", "search", () => client.search(input)),
+    update: (input) =>
+      recordKTOutcome("verify", "update", () => client.update(input)),
   };
 };

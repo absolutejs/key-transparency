@@ -73,6 +73,34 @@ and adversarial claims. Official vectors, cross-implementation behavior, and an
 independent audit are separate claims and cannot be declared without their
 corresponding evidence.
 
+## Health checks
+
+`@absolutejs/key-transparency/health` gives `@absolutejs/health` described checks, all for the team.
+
+```ts
+import { createHealthChecker } from "@absolutejs/health";
+import { createKeyTransparencyHealthChecks } from "@absolutejs/key-transparency/health";
+
+const checker = createHealthChecker({
+  checks: createKeyTransparencyHealthChecks({
+    monitorEveryMs: 3_600_000,
+    certifications: [{ report, policy }],
+  }),
+});
+```
+
+Nothing to wire: `createKeyTransparencyClient` records each call to the provider and the view store, how each verified operation went, and when monitoring last verified. Messages name operations and outcome kinds only, never a label, value, log id or tree head.
+
+| Check              | Fails or warns when                                                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `kt_provider`      | The provider fails. 3 in a row, or half of 5 or more, fails; refused credentials fail at once.                                                                           |
+| `kt_store`         | The view store fails, so rollback protection stops. Missing tables fail at once.                                                                                         |
+| `kt_verification`  | A log showed inconsistent or rolled-back views (fails at once: it can mean a substituted key), or evidence isn't bound to the operation. Concurrent updates don't count. |
+| `kt_monitoring`    | With `monitorEveryMs`: no owner or contact monitoring has verified in twice the interval. It warns.                                                                      |
+| `kt_certification` | With `certifications`: a report went stale or doesn't match the running release, protocol revision or runtime. Warns `warnWithinMs` (30 days) ahead.                     |
+
+Options: `windowMs` (15 min), `failAfter` (3), `graceMs` (2 min), `monitorEveryMs`, `certifications`, `warnWithinMs`, `exclude`, `describe` and `group`. `@absolutejs/health` is an optional peer.
+
 ## Standards status
 
 The package currently pins
