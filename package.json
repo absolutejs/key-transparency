@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/key-transparency",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Provider-neutral key transparency contracts, local rollback protection, provider selection, and conformance tools for AbsoluteJS.",
   "type": "module",
   "license": "Apache-2.0",
@@ -42,7 +42,8 @@
       "import": "./dist/manifest.js",
       "default": "./dist/manifest.js"
     },
-    "./manifest.json": "./dist/manifest.json"
+    "./manifest.json": "./dist/manifest.json",
+    "./diagnostics": "./diagnostics.mjs"
   },
   "files": [
     "CHANGELOG.md",
@@ -50,7 +51,8 @@
     "README.md",
     "SECURITY.md",
     "changelog.json",
-    "dist"
+    "dist",
+    "diagnostics.mjs"
   ],
   "publishConfig": {
     "access": "public"
@@ -78,7 +80,9 @@
     "typescript": "^5.9.0"
   },
   "absolutejs": {
-    "manifestContract": 2
+    "manifestContract": 2,
+    "doctorContract": 1,
+    "doctorHostChecks": true
   },
   "peerDependencies": {
     "@absolutejs/health": ">=0.6.0 <0.8.0"
